@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0c1015" />
+    <title>ANC Studio · Adaptive noise cancellation</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <link rel="icon" href="data:," />
+    <script src="/static/script.js" type="module"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="brand">
+          <svg width="32" height="29" viewBox="0 0 32 29" fill="currentColor" aria-hidden="true">
+            <path d="M0 20h4v9H0zm7-9h4v18H7zm7-11h4v29h-4zm7 5h4v24h-4zm7 8h4v16h-4z" /></svg
+          >ANC Studio
+        </div>
+        <nav>
+          <button id="lab" class="active" data-icon="sliders">Experiment</button>
+          <button id="history" data-icon="clock">History</button>
+        </nav>
+        <span id="status" role="status">Connecting</span>
+        <button id="guide" data-icon="book">Lab guide</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <div>
+          <h1>Adaptive noise cancellation</h1>
+          <p>Compare LMS and NLMS adaptive filters on the same signal.</p>
+        </div>
+        <button class="outline" id="export" data-icon="download" disabled>Export results</button>
+      </div>
+      <div id="message" hidden role="alert"></div>
+      <div class="workspace">
+        <form class="panel setup" id="settings">
+          <fieldset id="controls">
+            <div class="panelhead">
+              <h2 data-icon="sliders">Experiment setup</h2>
+              <button type="button" id="resetSettings" data-icon="reset">Reset</button>
+            </div>
+            <section>
+              <h3><label for="source">Audio input</label></h3>
+              <div class="file" data-icon="audio">
+                <select id="source">
+                  <option value="demo">Demo speech.wav</option>
+                </select>
+              </div>
+              <input type="file" accept=".wav,.mp3,.ogg,.flac" id="uploadFile" hidden />
+              <div class="pair">
+                <button
+                  type="button"
+                  id="upload"
+                  class="outline"
+                  data-icon="upload"
+                  title="WAV, FLAC, MP3 or OGG up to 30 seconds and 20 MiB"
+                >
+                  Upload
+                </button>
+                <button type="button" id="record" class="outline" data-icon="record">Record</button>
+              </div>
+              <audio id="preview" controls hidden></audio>
+            </section>
+            <section>
+              <h3><label for="noise">Noise</label></h3>
+              <select id="noise" name="noise_type">
+                <option>White Gaussian</option>
+                <option>Pink</option>
+                <option>Brownian</option>
+                <option>Sinusoidal</option>
+                <option>Electrical Hum</option>
+                <option>Impulse</option>
+              </select>
+              <label class="line" hidden
+                >Frequency (Hz)<input
+                  id="frequency"
+                  name="frequency"
+                  type="number"
+                  min="1"
+                  max="7999"
+                  value="440"
+                  required
+                  disabled
+              /></label>
+              <label class="line" hidden
+                >Mains (Hz)<select id="hum" name="frequency" disabled>
+                  <option>50</option>
+                  <option>60</option>
+                </select></label
+              >
+              <div class="line snr">
+                <label for="snr">Target SNR</label><output id="db" for="snr">0 dB</output>
+              </div>
+              <input type="range" id="snr" name="target_snr_db" min="-10" max="40" value="0" />
+              <label class="line"
+                >Seed<input
+                  name="seed"
+                  id="seed"
+                  type="number"
+                  value="2025"
+                  min="0"
+                  max="4294967295"
+                  required
+              /></label>
+            </section>
+            <section>
+              <h3>Filters</h3>
+              <label class="line"
+                >Filter taps<input type="number" name="num_taps" value="16" min="1" max="512" required
+              /></label>
+              <label class="line"
+                >LMS step size<select id="mode">
+                  <option>Auto</option>
+                  <option>Manual</option>
+                </select></label
+              >
+              <label class="line" hidden
+                >Fixed μ<input
+                  id="mu"
+                  type="number"
+                  name="lms_mu"
+                  value="0.01"
+                  min="1e-15"
+                  max="1e12"
+                  step="any"
+                  required
+                  disabled
+              /></label>
+              <label class="line"
+                >NLMS step size<input
+                  type="number"
+                  name="nlms_mu"
+                  value="0.05"
+                  min="1e-12"
+                  max="1.999999999999"
+                  step="any"
+                  required
+              /></label>
+            </section>
+            <details id="advanced">
+              <summary data-icon="chevron">Advanced</summary>
+              <label class="line"
+                >NLMS ε<input
+                  name="epsilon"
+                  type="number"
+                  placeholder="Auto"
+                  min="1e-20"
+                  max="1"
+                  step="any"
+              /></label>
+              <p>Leave ε blank to use 1% of the mean reference window energy.</p>
+              <p id="actual"></p>
+            </details>
+            <button class="primary" id="run" data-icon="play">Run experiment</button>
+          </fieldset>
+        </form>
+        <div class="results" id="results">
+          <section class="panel waves">
+            <div class="panelhead">
+              <h2 data-icon="pulse">Waveforms</h2>
+              <span id="info">Loading demo…</span>
+            </div>
+            <div id="tracks"></div>
+            <div id="axis"></div>
+          </section>
+          <section class="panel analysis">
+            <div class="tabs" aria-label="Analysis views">
+              <button data-view="performance" data-icon="bars" class="active">Performance</button>
+              <button data-view="convergence" data-icon="curve">Convergence</button>
+              <button data-view="spectrum" data-icon="spectrum">Spectrum</button>
+              <button data-view="spectrogram" data-icon="grid">Spectrogram</button>
+              <button data-view="coefficients" data-icon="sliders">Coefficients</button>
+            </div>
+            <div id="performance" class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Method</th>
+                    <th>Output SNR (dB)</th>
+                    <th>SNR gain (dB)</th>
+                    <th>MSE</th>
+                    <th>RMSE</th>
+                  </tr>
+                </thead>
+                <tbody id="metrics"></tbody>
+              </table>
+            </div>
+            <div id="plots" hidden>
+              <div id="legend"></div>
+              <canvas id="plot" role="img"></canvas>
+              <p id="caption"></p>
+            </div>
+          </section>
+        </div>
+      </div>
+      <footer>ANC Studio · Academic DSP project · IIT Madras</footer>
+    </main>
+    <dialog id="help" aria-labelledby="helpTitle">
+      <div class="panelhead">
+        <h2 id="helpTitle">Lab guide</h2>
+        <button data-close aria-label="Close" data-icon="close"></button>
+      </div>
+      <article>
+        <h3>What you’re measuring</h3>
+        <p>
+          Start with the demo or add a clean recording (0.1–30 seconds, up to 20 MiB). The server
+          converts it to 16 kHz mono and adds a known disturbance. A noisy recording will keep its
+          original background sound.
+        </p>
+        <p>
+          Both filters see the same mixture d and reference noise x. The reference passes through a
+          simulated eight-tap path before reaching the mixture. Each filter predicts that disturbance and
+          subtracts it. The clean signal is held out for scoring after mixing.
+        </p>
+        <h3>Try a controlled comparison</h3>
+        <p>
+          Run the demo at 0 dB. Switch between tracks during playback or click a waveform to seek. Change
+          only the tap count to 4, then 16. Compare SNR gain and the final coefficients. A four-tap
+          filter cannot represent the entire eight-tap path.
+        </p>
+        <p>
+          The seed fixes each random noise sample. A sine wave or mains hum uses a fixed phase and
+          ignores the seed. With narrowband noise, different coefficients can produce similar
+          predictions.
+        </p>
+        <h3>How the filters learn</h3>
+        <p>
+          At each sample, u holds the latest reference samples. Both methods compute e = d − wᵀu and
+          update w ← w + αeu. LMS uses a fixed α = μ. NLMS uses α = μ̃ / (ε + uᵀu). A larger step can
+          adapt faster but leave more residual error. If the filter diverges, lower the step size.
+        </p>
+        <h3>Reading the results</h3>
+        <p>
+          Higher SNR and lower mean squared error (MSE) indicate closer agreement with the clean signal.
+          RMSE is the square root of MSE. A negative gain means filtering increased the error. All
+          metrics include startup. WAV downloads share one playback gain to avoid clipping.
+        </p>
+        <p>
+          Uploads go to this app’s server when you run an experiment. History keeps settings and scores
+          in this browser. Audio is excluded.
+        </p>
+      </article>
+    </dialog>
+    <dialog id="log" aria-labelledby="logTitle">
+      <div class="panelhead">
+        <h2 id="logTitle">Experiment history</h2>
+        <button data-close aria-label="Close" data-icon="close"></button>
+      </div>
+      <p>Last 30 manual runs in this browser. Restore settings and reselect any personal recording.</p>
+      <div id="runs"></div>
+      <button id="clear" class="outline">Clear history</button>
+    </dialog>
+    <dialog id="save" aria-labelledby="saveTitle">
+      <div class="panelhead">
+        <h2 id="saveTitle">Export results</h2>
+        <button data-close aria-label="Close" data-icon="close"></button>
+      </div>
+      <p>Save the last completed run. Use the download icon beside each waveform for its WAV file.</p>
+      <div class="pair">
+        <button class="outline" id="csv" data-icon="download">Metrics CSV</button>
+        <button class="outline" id="json" data-icon="download">Analysis JSON</button>
+      </div>
+    </dialog>
+  </body>
+</html>
