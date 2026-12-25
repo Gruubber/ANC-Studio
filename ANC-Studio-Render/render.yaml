@@ -1,0 +1,13 @@
+# Optional Blueprint for the new static site only.
+# Your existing Python web service remains separate.
+services:
+  - type: web
+    name: anc-studio-demo
+    runtime: static
+    buildCommand: python3 build_site.py
+    staticPublishPath: ./dist
+    envVars:
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+      - key: ANC_API_URL
+        value: "https://anc-studio.onrender.com"
