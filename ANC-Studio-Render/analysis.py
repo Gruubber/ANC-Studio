@@ -16,7 +16,7 @@ def calculate_rmse(clean, output):
 
 def calculate_snr(clean, noise):
     # Finite display range, including the exact zero-residual case.
-    power, error = np.mean(clean**2), np.mean(noise**2)
+    power, error = np.mean(clean**2), np.mean(noise**2) # calculate power for two signal
     if error == 0:
         return 300.0
     if power == 0:
@@ -35,7 +35,7 @@ def calculate_metrics(clean, noisy, lms_output, nlms_output, primary_noise):
         "input_rmse": calculate_rmse(clean, noisy),
     }
     for key, signal in (("lms", lms_output), ("nlms", nlms_output)):
-        residual = signal - clean
+        residual = signal - clean # calculate the difference between recovered speech and original clean speech
         metrics.update(
             {
                 f"{key}_output_snr_db": calculate_snr(clean, residual),
@@ -51,10 +51,11 @@ def calculate_metrics(clean, noisy, lms_output, nlms_output, primary_noise):
 
 def moving_average_db(err_signal, win_size=256):
     """Trailing mean square, with partial windows at startup."""
-    power = np.cumsum(err_signal**2)
-    power[win_size:] -= power[:-win_size]
-    counts = np.minimum(np.arange(1, len(power) + 1), win_size)
-    return 10 * np.log10(np.maximum(power / counts, 1e-12))
+    # win_size = 256 represents 16ms of audio samples at 16khz
+    power = np.cumsum(err_signal**2) #calculating energy
+    power[win_size:] -= power[:-win_size] #calculating energy for win_size
+    counts = np.minimum(np.arange(1, len(power) + 1), win_size) #calculate the number of samples accounting for beginning of the signal where full win_size is not available yet
+    return 10 * np.log10(np.maximum(power / counts, 1e-12)) #power/counts = average power
 
 
 def plot_data(signals, fs):
@@ -69,9 +70,9 @@ def plot_data(signals, fs):
         plots["envelopes"][name] = np.stack((lo, hi), axis=1).tolist()
         plots[name] = values[indices].tolist()  # original API's sampled series
         if name in ("lms", "nlms"):
-            curve = moving_average_db(values - signals["clean"])
+            curve = moving_average_db(values - signals["clean"]) #Residual MSE in db between recovered speech and clean speech
             plots[name + "_mse"] = curve[indices].tolist()
-        _, psd = welch(values, fs, nperseg=min(2048, n), nfft=2048)
+        _, psd = welch(values, fs, nperseg=min(2048, n), nfft=2048) #power spectral density (db/Hz) -- tells us power of each freqeuency present in the signals
         plots["spectrum"][name] = (10 * np.log10(np.maximum(psd, 1e-16))).tolist()
         # Pool every frame into <=320 columns. All four images use the same scale.
         _, _, p = spectrogram(
